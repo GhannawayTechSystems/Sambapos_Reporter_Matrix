@@ -1,0 +1,824 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SambaPOS Analytics & SQL Engine | GTS</title>
+    <!-- Tailwind CSS for high-end styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Chart.js for beautiful analytics -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- SheetJS for Excel generation -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@500;700&display=swap');
+        
+        body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            background-color: #0f172a;
+        }
+        
+        .brand-font {
+            font-family: 'Space Grotesk', sans-serif;
+        }
+
+        /* Webkit scrollbar adjustments */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #1e293b;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #475569;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #64748b;
+        }
+
+        /* Print Layout for POS thermal receipt */
+        @media print {
+            body {
+                background: white !important;
+                color: black !important;
+            }
+            #webApplicationLayout {
+                display: none !important;
+            }
+            #posThermalReceipt {
+                display: block !important;
+                width: 80mm !important;
+                margin: 0 auto !important;
+                padding: 4mm !important;
+                box-sizing: border-box;
+            }
+        }
+    </style>
+</head>
+<body class="text-slate-100 min-h-screen antialiased selection:bg-blue-500 selection:text-white">
+
+    <!-- MAIN WEB INTERFACE PLATFORM -->
+    <div id="webApplicationLayout" class="max-w-[1550px] mx-auto p-4 md:p-8">
+        
+        <!-- TOP BRAND HEADER -->
+        <header class="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-6 bg-slate-900/60 backdrop-blur-xl border border-slate-800 p-6 rounded-2xl mb-8">
+            <div class="flex items-center gap-4">
+                <div class="w-12 h-12 bg-blue-600 rounded-xl flex items-center justify-center font-black text-xl brand-font shadow-lg shadow-blue-500/20 text-white">
+                    S
+                </div>
+                <div>
+                    <h1 class="text-2xl font-extrabold tracking-tight brand-font text-white flex items-center gap-2">
+                        SambaPOS Analytics Hub 
+                        <span class="text-xs px-2 py-1 bg-blue-500/10 text-blue-400 border border-blue-500/20 rounded-full font-mono">v4.2-Pro</span>
+                    </h1>
+                    <p class="text-slate-400 text-sm">Ghannaway Tech Systems (GTS) &bull; Enterprise Reporting Engine</p>
+                </div>
+            </div>
+            
+            <div class="flex flex-wrap gap-3 w-full lg:w-auto">
+                <div class="bg-slate-800/40 px-4 py-2 rounded-xl border border-slate-700/60">
+                    <span class="block text-[10px] text-slate-400 uppercase font-bold tracking-wider">SQL Engine Status</span>
+                    <span class="text-emerald-400 font-semibold text-sm flex items-center gap-1.5">
+                        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span> Linked (SAMBADATABASE)
+                    </span>
+                </div>
+                <div class="bg-slate-800/40 px-4 py-2 rounded-xl border border-slate-700/60">
+                    <span class="block text-[10px] text-slate-400 uppercase font-bold tracking-wider">Active Database Context</span>
+                    <span class="text-blue-400 font-mono text-sm">dbo.WorkPeriods</span>
+                </div>
+            </div>
+        </header>
+
+        <!-- NAVIGATION TABS -->
+        <div class="flex border-b border-slate-800 mb-8 gap-4 overflow-x-auto">
+            <button onclick="switchTab('analytics')" id="tab-analytics" class="tab-btn px-4 py-2.5 font-bold text-sm border-b-2 border-blue-500 text-blue-400 transition-all flex items-center gap-2">
+                📊 Operations Dashboard
+            </button>
+            <button onclick="switchTab('workperiods')" id="tab-workperiods" class="tab-btn px-4 py-2.5 font-bold text-sm border-b-2 border-transparent text-slate-400 hover:text-slate-200 transition-all flex items-center gap-2">
+                ⏰ Work Period Registers
+            </button>
+            <button onclick="switchTab('sql-schemas')" id="tab-sql-schemas" class="tab-btn px-4 py-2.5 font-bold text-sm border-b-2 border-transparent text-slate-400 hover:text-slate-200 transition-all flex items-center gap-2">
+                🗄️ SQL Queries & Schema
+            </button>
+            <button onclick="switchTab('data-editor')" id="tab-data-editor" class="tab-btn px-4 py-2.5 font-bold text-sm border-b-2 border-transparent text-slate-400 hover:text-slate-200 transition-all flex items-center gap-2">
+                ✏️ Live Ledger Editor
+            </button>
+        </div>
+
+        <!-- ===================================== -->
+        <!-- TAB 1: OPERATIONS DASHBOARD -->
+        <!-- ===================================== -->
+        <div id="view-analytics" class="tab-content block space-y-8">
+            
+            <!-- CONTROLLER FILTERS AND CONTROLS -->
+            <section class="bg-slate-900/40 border border-slate-800 p-6 rounded-2xl flex flex-col md:flex-row justify-between items-end gap-6">
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4 w-full md:w-auto md:flex-grow">
+                    <div class="space-y-1">
+                        <label class="block text-xs uppercase font-bold tracking-wider text-slate-400">WorkPeriod Starts At</label>
+                        <input type="datetime-local" id="filterStartDate" onchange="processAnalyticalCore()" class="w-full bg-slate-850 border border-slate-700/80 rounded-xl px-4 py-2.5 text-sm text-slate-200 focus:outline-none focus:border-blue-500 transition-all">
+                    </div>
+                    <div class="space-y-1">
+                        <label class="block text-xs uppercase font-bold tracking-wider text-slate-400">WorkPeriod Ends At</label>
+                        <input type="datetime-local" id="filterEndDate" onchange="processAnalyticalCore()" class="w-full bg-slate-850 border border-slate-700/80 rounded-xl px-4 py-2.5 text-sm text-slate-200 focus:outline-none focus:border-blue-500 transition-all">
+                    </div>
+                </div>
+                
+                <div class="flex gap-3 w-full md:w-auto shrink-0">
+                    <button onclick="triggerReceiptPrint()" class="flex-grow md:flex-grow-0 px-5 py-2.5 bg-slate-800 hover:bg-slate-750 border border-slate-700 rounded-xl text-sm font-bold text-slate-200 flex items-center justify-center gap-2 transition-all">
+                        🖨️ Print Internal Audit
+                    </button>
+                    <button onclick="triggerExcelExport()" class="flex-grow md:flex-grow-0 px-5 py-2.5 bg-blue-600 hover:bg-blue-500 rounded-xl text-sm font-bold text-white flex items-center justify-center gap-2 shadow-lg shadow-blue-500/10 transition-all">
+                        📥 Export Period (.xlsx)
+                    </button>
+                </div>
+            </section>
+
+            <!-- SCORECARDS GRID -->
+            <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+                <div class="bg-slate-900/60 border border-slate-850 p-6 rounded-2xl relative overflow-hidden">
+                    <div class="absolute left-0 top-0 w-1.5 h-full bg-blue-500"></div>
+                    <p class="text-xs uppercase font-bold text-slate-400 tracking-wider">Gross Total Sales</p>
+                    <h2 id="kpiGrossTotal" class="text-3xl font-extrabold text-white mt-2">$0.00</h2>
+                    <p class="text-xs text-slate-400 mt-2 flex items-center gap-1">
+                        <span class="text-emerald-400 font-semibold" id="kpiSalesChange">100%</span> active context range
+                    </p>
+                </div>
+                <div class="bg-slate-900/60 border border-slate-850 p-6 rounded-2xl relative overflow-hidden">
+                    <div class="absolute left-0 top-0 w-1.5 h-full bg-violet-500"></div>
+                    <p class="text-xs uppercase font-bold text-slate-400 tracking-wider">Tickets Settled</p>
+                    <h2 id="kpiTicketsCount" class="text-3xl font-extrabold text-white mt-2">0</h2>
+                    <p class="text-xs text-slate-400 mt-2 flex items-center gap-1">
+                        Average basket: <span class="text-violet-400 font-semibold" id="kpiAverageTicket">$0.00</span>
+                    </p>
+                </div>
+                <div class="bg-slate-900/60 border border-slate-850 p-6 rounded-2xl relative overflow-hidden">
+                    <div class="absolute left-0 top-0 w-1.5 h-full bg-emerald-500"></div>
+                    <p class="text-xs uppercase font-bold text-slate-400 tracking-wider">Cash Register Total</p>
+                    <h2 id="kpiCashDrawer" class="text-3xl font-extrabold text-white mt-2">$0.00</h2>
+                    <p class="text-xs text-slate-400 mt-2">
+                        Excluding card and mobile channels
+                    </p>
+                </div>
+                <div class="bg-slate-900/60 border border-slate-850 p-6 rounded-2xl relative overflow-hidden">
+                    <div class="absolute left-0 top-0 w-1.5 h-full bg-rose-500"></div>
+                    <p class="text-xs uppercase font-bold text-slate-400 tracking-wider">Refunds & Voids</p>
+                    <h2 id="kpiRefundsTotal" class="text-3xl font-extrabold text-rose-400 mt-2">$0.00</h2>
+                    <p class="text-xs text-rose-400/80 mt-2 flex items-center gap-1">
+                        <span id="kpiRefundCount">0</span> incidents recorded in database
+                    </p>
+                </div>
+            </section>
+
+            <!-- CHART ENGINE VISUALIZATION GRID -->
+            <section class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                <div class="bg-slate-900/60 border border-slate-850 p-6 rounded-2xl lg:col-span-4">
+                    <h3 class="text-base font-bold text-slate-200 mb-6 flex items-center gap-2">
+                        💳 Payment Distribution
+                    </h3>
+                    <div class="h-[280px] relative">
+                        <canvas id="chartPayments"></canvas>
+                    </div>
+                </div>
+                
+                <div class="bg-slate-900/60 border border-slate-850 p-6 rounded-2xl lg:col-span-8">
+                    <h3 class="text-base font-bold text-slate-200 mb-6 flex items-center gap-2">
+                        📈 Hourly Transaction Velocity
+                    </h3>
+                    <div class="h-[280px] relative">
+                        <canvas id="chartHourly"></canvas>
+                    </div>
+                </div>
+                
+                <div class="bg-slate-900/60 border border-slate-850 p-6 rounded-2xl lg:col-span-6">
+                    <h3 class="text-base font-bold text-slate-200 mb-6 flex items-center gap-2">
+                        👤 Cashier Audit Performance
+                    </h3>
+                    <div class="h-[280px] relative">
+                        <canvas id="chartCashiers"></canvas>
+                    </div>
+                </div>
+                
+                <div class="bg-slate-900/60 border border-slate-850 p-6 rounded-2xl lg:col-span-6">
+                    <h3 class="text-base font-bold text-slate-200 mb-6 flex items-center gap-2">
+                        🍕 Menu Item Quantity Sales
+                    </h3>
+                    <div class="h-[280px] relative">
+                        <canvas id="chartProducts"></canvas>
+                    </div>
+                </div>
+            </section>
+
+            <!-- PRODUCT SUMMARY LEDGER TABLE -->
+            <section class="bg-slate-900/60 border border-slate-850 rounded-2xl p-6">
+                <h3 class="text-base font-bold text-slate-200 mb-4">Work Period Target Product Matrix</h3>
+                <div class="overflow-x-auto rounded-xl border border-slate-800">
+                    <table class="w-full text-left border-collapse" id="salesLedgerTable">
+                        <thead>
+                            <tr class="bg-slate-850/50 text-slate-400 text-xs font-bold uppercase tracking-wider">
+                                <th class="p-4">Menu Product Item</th>
+                                <th class="p-4">Category</th>
+                                <th class="p-4">Quantities Cleared</th>
+                                <th class="p-4 text-right">Gross revenue Generated</th>
+                            </tr>
+                        </thead>
+                        <tbody id="salesLedgerBody" class="text-sm divide-y divide-slate-850">
+                            <!-- Populated Dynamically -->
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+
+        </div>
+
+        <!-- ===================================== -->
+        <!-- TAB 2: WORK PERIOD REGISTERS -->
+        <!-- ===================================== -->
+        <div id="view-workperiods" class="tab-content hidden space-y-6">
+            <div class="bg-slate-900/60 border border-slate-850 p-6 rounded-2xl">
+                <h3 class="text-lg font-bold text-white mb-2">Registered SambaPOS Work Periods</h3>
+                <p class="text-sm text-slate-400 mb-6">These are database records from your <code>WorkPeriods</code> table. Click any period to load its exact date parameters instantly into the dashboard charts.</p>
+                
+                <div class="overflow-x-auto rounded-xl border border-slate-800">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-slate-850/50 text-slate-400 text-xs font-bold uppercase tracking-wider">
+                                <th class="p-4">Period Identifier</th>
+                                <th class="p-4">Start Timestamp</th>
+                                <th class="p-4">End Timestamp</th>
+                                <th class="p-4">Description Name</th>
+                                <th class="p-4 text-right">Interaction Action</th>
+                            </tr>
+                        </thead>
+                        <tbody id="workPeriodTableBody" class="text-sm divide-y divide-slate-850">
+                            <!-- Populated Dynamically -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- ===================================== -->
+        <!-- TAB 3: SQL SCHEMAS & QUERIES -->
+        <!-- ===================================== -->
+        <div id="view-sql-schemas" class="tab-content hidden space-y-6">
+            
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <!-- SCHEMA EXPLANATION CARD -->
+                <div class="bg-slate-900/60 border border-slate-850 p-6 rounded-2xl lg:col-span-1 space-y-4">
+                    <h3 class="text-lg font-bold text-white">SambaPOS Database Schema</h3>
+                    <p class="text-sm text-slate-400">Your SQL Database (SAMBADATABASE) leverages these core tables to model point of sale transactions.</p>
+                    
+                    <div class="space-y-3">
+                        <div class="p-3 bg-slate-850/50 rounded-xl border border-slate-800">
+                            <span class="block text-xs font-bold font-mono text-blue-400">dbo.WorkPeriods</span>
+                            <span class="text-xs text-slate-300">Tracks operational shift sessions. Contains <code>Id</code>, <code>StartDate</code>, <code>EndDate</code>, <code>Name</code>.</span>
+                        </div>
+                        <div class="p-3 bg-slate-850/50 rounded-xl border border-slate-800">
+                            <span class="block text-xs font-bold font-mono text-violet-400">dbo.Tickets</span>
+                            <span class="text-xs text-slate-300">Header files for client sales. Contains <code>Id</code>, <code>Date</code>, <code>TicketNumber</code>, <code>TotalAmount</code>, <code>WorkPeriodId</code>.</span>
+                        </div>
+                        <div class="p-3 bg-slate-850/50 rounded-xl border border-slate-800">
+                            <span class="block text-xs font-bold font-mono text-emerald-400">dbo.Payments</span>
+                            <span class="text-xs text-slate-300">Financial records. Contains <code>Id</code>, <code>TicketId</code>, <code>Name</code> (e.g., Cash, Credit Card), <code>Amount</code>.</span>
+                        </div>
+                        <div class="p-3 bg-slate-850/50 rounded-xl border border-slate-800">
+                            <span class="block text-xs font-bold font-mono text-amber-400">dbo.Orders</span>
+                            <span class="text-xs text-slate-300">Detailed receipt rows. Contains <code>Id</code>, <code>TicketId</code>, <code>MenuItemName</code>, <code>Quantity</code>, <code>Price</code>.</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- COPIABLE QUERY GENERATOR -->
+                <div class="bg-slate-900/60 border border-slate-850 p-6 rounded-2xl lg:col-span-2 space-y-4">
+                    <h3 class="text-lg font-bold text-white">Optimized Extraction SQL Scripts</h3>
+                    <p class="text-sm text-slate-400">Run this SQL code directly inside your SQL Server Management Studio (SSMS) against <code>[SAMBADATABASE]</code>. This script generates the exact transaction data matching this dashboard.</p>
+                    
+                    <div class="relative bg-slate-950 p-4 rounded-xl border border-slate-800 overflow-x-auto font-mono text-xs text-slate-300 h-[320px]">
+                        <button onclick="copySQLCode()" class="absolute right-4 top-4 px-3 py-1.5 bg-blue-600/20 text-blue-400 hover:bg-blue-600/30 border border-blue-500/30 rounded text-xs transition-all">
+                            Copy Code
+                        </button>
+                        <pre id="sqlSourceCode" class="pt-6">-- GTS SAMBAPOS REPORTING EXTRACTION SCRIPT
+-- Use this query to output data to CSV / JSON for the visualizer.
+
+SELECT 
+    t.Date AS [Timestamp],
+    t.TicketNumber AS [TicketId],
+    t.LastModifiedUserName AS [Cashier],
+    p.Name AS [PayMethod],
+    o.MenuItemName AS [Product],
+    o.Quantity AS [Qty],
+    (o.Price * o.Quantity) AS [Amount],
+    CASE WHEN o.CalculatePrice = 0 THEN 1 ELSE 0 END AS [IsRefund]
+FROM [dbo].[Tickets] t
+INNER JOIN [dbo].[Orders] o ON t.Id = o.TicketId
+INNER JOIN [dbo].[Payments] p ON t.Id = p.TicketId
+WHERE t.Date BETWEEN '2026-07-01 00:00:00' AND '2026-07-03 23:59:59'
+ORDER BY t.Date ASC;</pre>
+                    </div>
+                    <div class="bg-blue-500/10 border border-blue-500/20 p-4 rounded-xl">
+                        <span class="block text-xs font-bold text-blue-400 uppercase tracking-wider mb-1">Direct Import Flow</span>
+                        <p class="text-xs text-slate-300">You can copy the output of this SQL query, paste it directly inside the "Live Ledger Editor" tab, and watch the visual analytics render immediately.</p>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+
+        <!-- ===================================== -->
+        <!-- TAB 4: LIVE LEDGER EDITOR -->
+        <!-- ===================================== -->
+        <div id="view-data-editor" class="tab-content hidden space-y-6">
+            <div class="bg-slate-900/60 border border-slate-850 p-6 rounded-2xl space-y-4">
+                <div class="flex justify-between items-center flex-wrap gap-4">
+                    <div>
+                        <h3 class="text-lg font-bold text-white">Interactive JSON Database Ledger</h3>
+                        <p class="text-sm text-slate-400">Modify raw structural transaction payloads inside this editor to dynamically recalculate and test analytical outputs.</p>
+                    </div>
+                    <button onclick="applyManualDataUpdates()" class="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-500 rounded-xl text-sm font-bold text-white transition-all shadow-lg shadow-emerald-500/10">
+                        💾 Save & Recompile Charts
+                    </button>
+                </div>
+                
+                <textarea id="rawLedgerTextArea" class="w-full h-[400px] bg-slate-950 border border-slate-800 rounded-xl p-4 font-mono text-xs text-slate-300 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"></textarea>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- ===================================== -->
+    <!-- REAL 80MM POS THERMAL PRINT OUT -->
+    <!-- ===================================== -->
+    <div id="posThermalReceipt" class="hidden">
+        <div class="pos-center" style="text-align: center;">
+            <h2 style="font-size: 16px; font-weight: 800; margin: 0; letter-spacing: 1px;">SAMBAPOS SYSTEM</h2>
+            <p style="font-size: 11px; margin: 2px 0 0 0; font-weight: bold; text-transform: uppercase;">GTS Reporting Engine</p>
+            <p style="font-size: 10px; margin: 0;" id="printMetaTimestamp"></p>
+        </div>
+        
+        <div style="border-top: 1px dashed #000; margin: 8px 0;"></div>
+        
+        <p style="font-size: 11px; font-weight: bold; text-align: center; margin: 0 0 6px 0;">SHIFT AUDIT & SALES RECORD</p>
+        
+        <div style="font-size: 10px; line-height: 1.4;">
+            <div style="display: flex; justify-content: space-between;">
+                <span>Start:</span>
+                <span id="printStart">--</span>
+            </div>
+            <div style="display: flex; justify-content: space-between;">
+                <span>End:</span>
+                <span id="printEnd">--</span>
+            </div>
+        </div>
+        
+        <div style="border-top: 1px dashed #000; margin: 8px 0;"></div>
+        
+        <!-- FINANCIAL TOTALS -->
+        <div style="font-size: 11px; line-height: 1.5; font-weight: bold;">
+            <div style="display: flex; justify-content: space-between; font-size: 13px;">
+                <span>GROSS SALES:</span>
+                <span id="printGrossTotal">$0.00</span>
+            </div>
+            <div style="display: flex; justify-content: space-between;">
+                <span>TIcket Count:</span>
+                <span id="printTicketCount">0</span>
+            </div>
+            <div style="display: flex; justify-content: space-between;">
+                <span>Cash Drawer:</span>
+                <span id="printCashDrawer">$0.00</span>
+            </div>
+            <div style="display: flex; justify-content: space-between; color: red;">
+                <span>Voids & Refunds:</span>
+                <span id="printRefunds">$0.00</span>
+            </div>
+        </div>
+        
+        <div style="border-top: 1px dashed #000; margin: 8px 0;"></div>
+        
+        <!-- PAYMENT CHANNELS -->
+        <p style="font-size: 10px; font-weight: bold; margin: 0 0 4px 0;">PAYMENT BREAKDOWN</p>
+        <div style="font-size: 10px; line-height: 1.3;" id="printPaymentContainer">
+            <!-- Populated via script -->
+        </div>
+        
+        <div style="border-top: 1px dashed #000; margin: 8px 0;"></div>
+        
+        <!-- CASHIER PERFORMANCE -->
+        <p style="font-size: 10px; font-weight: bold; margin: 0 0 4px 0;">CASHIER SUMMARY</p>
+        <div style="font-size: 10px; line-height: 1.3;" id="printCashierContainer">
+            <!-- Populated via script -->
+        </div>
+        
+        <div style="border-top: 1px dashed #000; margin: 8px 0;"></div>
+        
+        <!-- PRODUCTS SUMMARY -->
+        <p style="font-size: 10px; font-weight: bold; margin: 0 0 4px 0;">ITEM METRIC SALES</p>
+        <table style="width: 100%; border-collapse: collapse; font-size: 10px;">
+            <thead>
+                <tr style="border-bottom: 1px dashed #000;">
+                    <th style="text-align: left; padding: 2px 0;">Item</th>
+                    <th style="text-align: center; padding: 2px 0; width: 40px;">Qty</th>
+                    <th style="text-align: right; padding: 2px 0; width: 80px;">Total</th>
+                </tr>
+            </thead>
+            <tbody id="printProductsBody">
+                <!-- Populated via script -->
+            </tbody>
+        </table>
+        
+        <div style="border-top: 1px dashed #000; margin: 12px 0 8px 0;"></div>
+        
+        <div style="text-align: center; font-size: 9px; line-height: 1.4;">
+            <p style="font-weight: bold; margin: 0;">SambaPOS Audit Complete</p>
+            <p style="margin: 0;">Developed by Ghannaway Tech Systems</p>
+            <p style="margin: 0; font-style: italic;">ghannawaytechsystems@gmail.com</p>
+        </div>
+    </div>
+
+    <!-- NOTIFIER TOAST -->
+    <div id="toastNotification" class="fixed bottom-6 right-6 bg-blue-600 border border-blue-500/30 text-white font-semibold text-xs px-5 py-3 rounded-xl shadow-xl shadow-blue-500/15 hidden z-50">
+        Notification message
+    </div>
+
+    <!-- ===================================== -->
+    <!-- LOGIC PROCESSING AND CORE DATA ENGINE -->
+    <!-- ===================================== -->
+    <script>
+        // Database simulation ledger of historical SambaPOS outputs
+        const initialSambaPOSDatabaseLedger = [
+            // WorkPeriod 101 Shift Transactions (2026-07-01)
+            { timestamp: "2026-07-01T08:15:00", ticketId: "TK-7801", cashier: "John Miller", payMethod: "Cash", product: "Espresso Single", category: "Hot Beverage", qty: 2, amount: 6.50, isRefund: false },
+            { timestamp: "2026-07-01T09:05:00", ticketId: "TK-7802", cashier: "Sarah Connor", payMethod: "Credit Card", product: "Classic Waffles", category: "Bakery", qty: 1, amount: 9.99, isRefund: false },
+            { timestamp: "2026-07-01T11:20:00", ticketId: "TK-7803", cashier: "John Miller", payMethod: "Mobile Pay", product: "Caffe Latte Premium", category: "Hot Beverage", qty: 3, amount: 16.50, isRefund: false },
+            { timestamp: "2026-07-01T13:45:00", ticketId: "TK-7804", cashier: "Sarah Connor", payMethod: "Cash", product: "Crispy Club Sandwich", category: "Meals", qty: 2, amount: 24.00, isRefund: false },
+            { timestamp: "2026-07-01T14:10:00", ticketId: "TK-7805", cashier: "John Miller", payMethod: "Credit Card", product: "Iced Tea Infusion", category: "Cold Beverage", qty: 2, amount: 11.00, isRefund: true }, // Refund
+            { timestamp: "2026-07-01T17:30:00", ticketId: "TK-7806", cashier: "Alex Mercer", payMethod: "Cash", product: "Pepperoni Gourmet Pizza", category: "Meals", qty: 2, amount: 34.00, isRefund: false },
+            { timestamp: "2026-07-01T20:10:00", ticketId: "TK-7807", cashier: "Alex Mercer", payMethod: "Mobile Pay", product: "Draft Beer Pint", category: "Cold Beverage", qty: 5, amount: 30.00, isRefund: false },
+
+            // WorkPeriod 102 Shift Transactions (2026-07-02)
+            { timestamp: "2026-07-02T08:30:00", ticketId: "TK-7901", cashier: "John Miller", payMethod: "Credit Card", product: "Espresso Single", category: "Hot Beverage", qty: 4, amount: 13.00, isRefund: false },
+            { timestamp: "2026-07-02T10:15:00", ticketId: "TK-7902", cashier: "Sarah Connor", payMethod: "Mobile Pay", product: "Caffe Latte Premium", category: "Hot Beverage", qty: 2, amount: 11.00, isRefund: false },
+            { timestamp: "2026-07-02T12:55:00", ticketId: "TK-7903", cashier: "Alex Mercer", payMethod: "Cash", product: "Crispy Club Sandwich", category: "Meals", qty: 3, amount: 36.00, isRefund: false },
+            { timestamp: "2026-07-02T15:20:00", ticketId: "TK-7904", cashier: "Sarah Connor", payMethod: "Credit Card", product: "Classic Waffles", category: "Bakery", qty: 1, amount: 9.99, isRefund: true }, // Refund
+            { timestamp: "2026-07-02T19:40:00", ticketId: "TK-7905", cashier: "John Miller", payMethod: "Cash", product: "Pepperoni Gourmet Pizza", category: "Meals", qty: 4, amount: 68.00, isRefund: false },
+            { timestamp: "2026-07-02T22:15:00", ticketId: "TK-7906", cashier: "Alex Mercer", payMethod: "Mobile Pay", product: "Draft Beer Pint", category: "Cold Beverage", qty: 8, amount: 48.00, isRefund: false },
+
+            // WorkPeriod 103 Shift Transactions (2026-07-03)
+            { timestamp: "2026-07-03T07:15:00", ticketId: "TK-8001", cashier: "Sarah Connor", payMethod: "Mobile Pay", product: "Espresso Single", category: "Hot Beverage", qty: 5, amount: 16.25, isRefund: false },
+            { timestamp: "2026-07-03T09:40:00", ticketId: "TK-8002", cashier: "John Miller", payMethod: "Credit Card", product: "Classic Waffles", category: "Bakery", qty: 3, amount: 29.97, isRefund: false },
+            { timestamp: "2026-07-03T11:55:00", ticketId: "TK-8003", cashier: "Alex Mercer", payMethod: "Cash", product: "Caffe Latte Premium", category: "Hot Beverage", qty: 6, amount: 33.00, isRefund: false },
+            { timestamp: "2026-07-03T12:45:00", ticketId: "TK-8004", cashier: "Sarah Connor", payMethod: "Credit Card", product: "Crispy Club Sandwich", category: "Meals", qty: 4, amount: 48.00, isRefund: false },
+            { timestamp: "2026-07-03T13:15:00", ticketId: "TK-8005", cashier: "John Miller", payMethod: "Cash", product: "Pepperoni Gourmet Pizza", category: "Meals", qty: 3, amount: 51.00, isRefund: false }
+        ];
+
+        // Core simulated dbo.WorkPeriods registry 
+        const workPeriodsDbTable = [
+            { id: "WP-0251", start: "2026-07-01T07:00", end: "2026-07-01T23:59", name: "Work Period Day Shift 1" },
+            { id: "WP-0252", start: "2026-07-02T07:00", end: "2026-07-02T23:59", name: "Work Period Day Shift 2" },
+            { id: "WP-0253", start: "2026-07-03T06:00", end: "2026-07-03T14:30", name: "Work Period Active Shift 3" }
+        ];
+
+        let databaseState = [...initialSambaPOSDatabaseLedger];
+        let paymentsChartInstance, hourlyChartInstance, cashiersChartInstance, productsChartInstance;
+
+        document.addEventListener("DOMContentLoaded", function() {
+            // Populate data editor with the structural dataset
+            document.getElementById("rawLedgerTextArea").value = JSON.stringify(databaseState, null, 4);
+            
+            // Set default date picker ranges matching shift context values
+            document.getElementById("filterStartDate").value = "2026-07-01T00:00";
+            document.getElementById("filterEndDate").value = "2026-07-03T23:59";
+
+            buildBlankChartElements();
+            populateWorkPeriods();
+            processAnalyticalCore();
+        });
+
+        // Initialize empty structural context for dynamic updating
+        function buildBlankChartElements() {
+            const donutOptions = { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom', labels: { color: '#94a3b8', font: { family: 'Plus Jakarta Sans', weight: '600' } } } } };
+            const barOptions = { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { grid: { display: false }, ticks: { color: '#94a3b8' } }, y: { grid: { color: '#1e293b' }, ticks: { color: '#94a3b8' } } } };
+            const lineOptions = { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { grid: { display: false }, ticks: { color: '#94a3b8' } }, y: { grid: { color: '#1e293b' }, ticks: { color: '#94a3b8' } } } };
+
+            paymentsChartInstance = new Chart(document.getElementById("chartPayments"), {
+                type: 'doughnut',
+                data: { labels: [], datasets: [{ data: [], backgroundColor: ['#2563eb', '#8b5cf6', '#10b981', '#f59e0b', '#ec4899', '#64748b'], borderWidth: 0 }] },
+                options: donutOptions
+            });
+
+            hourlyChartInstance = new Chart(document.getElementById("chartHourly"), {
+                type: 'line',
+                data: { labels: [], datasets: [{ data: [], borderColor: '#2563eb', backgroundColor: 'rgba(37, 99, 235, 0.08)', fill: true, borderWidth: 3, tension: 0.3 }] },
+                options: lineOptions
+            });
+
+            cashiersChartInstance = new Chart(document.getElementById("chartCashiers"), {
+                type: 'bar',
+                data: { labels: [], datasets: [{ data: [], backgroundColor: '#8b5cf6', borderRadius: 8 }] },
+                options: barOptions
+            });
+
+            productsChartInstance = new Chart(document.getElementById("chartProducts"), {
+                type: 'bar',
+                data: { labels: [], datasets: [{ data: [], backgroundColor: '#10b981', borderRadius: 8 }] },
+                options: { ...barOptions, indexAxis: 'y' }
+            });
+        }
+
+        // Populates Work Periods Tab with clickable configurations
+        function populateWorkPeriods() {
+            const tbody = document.getElementById("workPeriodTableBody");
+            tbody.innerHTML = "";
+            
+            workPeriodsDbTable.forEach(p => {
+                const tr = document.createElement("tr");
+                tr.className = "hover:bg-slate-800/40 transition-colors cursor-pointer";
+                tr.onclick = () => {
+                    document.getElementById("filterStartDate").value = p.start;
+                    document.getElementById("filterEndDate").value = p.end;
+                    switchTab('analytics');
+                    processAnalyticalCore();
+                    triggerToast(`Selected: ${p.name}`);
+                };
+                tr.innerHTML = `
+                    <td class="p-4 font-mono font-bold text-blue-400">${p.id}</td>
+                    <td class="p-4">${new Date(p.start).toLocaleString()}</td>
+                    <td class="p-4">${new Date(p.end).toLocaleString()}</td>
+                    <td class="p-4 font-semibold text-slate-200">${p.name}</td>
+                    <td class="p-4 text-right">
+                        <button class="text-xs px-3 py-1.5 bg-blue-600/10 text-blue-400 hover:bg-blue-600/20 border border-blue-500/20 rounded-lg font-bold">
+                            Load Shift
+                        </button>
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        // Primary Dynamic Analytical Processing Pipeline
+        function processAnalyticalCore() {
+            const startVal = document.getElementById("filterStartDate").value;
+            const endVal = document.getElementById("filterEndDate").value;
+
+            if (!startVal || !endVal) return;
+
+            const startDateObj = new Date(startVal);
+            const endDateObj = new Date(endVal);
+
+            // Filter raw transaction files using specified date bounds
+            const datasetSlice = databaseState.filter(tx => {
+                const txDate = new Date(tx.timestamp);
+                return txDate >= startDateObj && txDate <= endDateObj;
+            });
+
+            // Financial Calculators
+            let grossTotal = 0;
+            let refundsTotal = 0;
+            let refundsCount = 0;
+            let cashDrawerTotal = 0;
+            const uniqueTicketsSet = new Set();
+
+            const pAgg = {};
+            const hAgg = {};
+            const cAgg = {};
+            const prodAgg = {};
+
+            datasetSlice.forEach(tx => {
+                if (tx.isRefund) {
+                    refundsTotal += tx.amount;
+                    refundsCount++;
+                } else {
+                    grossTotal += tx.amount;
+                    uniqueTicketsSet.add(tx.ticketId);
+
+                    // Map Payment Channels
+                    pAgg[tx.payMethod] = (pAgg[tx.payMethod] || 0) + tx.amount;
+                    if (tx.payMethod === "Cash") {
+                        cashDrawerTotal += tx.amount;
+                    }
+
+                    // Map Hourly Indexes
+                    const hr = new Date(tx.timestamp).getHours() + ":00";
+                    hAgg[hr] = (hAgg[hr] || 0) + tx.amount;
+
+                    // Map Terminal Cashier Performance
+                    cAgg[tx.cashier] = (cAgg[tx.cashier] || 0) + tx.amount;
+
+                    // Map Product Sales Matrix
+                    if (!prodAgg[tx.product]) {
+                        prodAgg[tx.product] = { qty: 0, total: 0, category: tx.category };
+                    }
+                    prodAgg[tx.product].qty += tx.qty;
+                    prodAgg[tx.product].total += tx.amount;
+                }
+            });
+
+            const ticketsCount = uniqueTicketsSet.size;
+            const avgTicketVal = ticketsCount > 0 ? (grossTotal / ticketsCount) : 0;
+
+            // Render Dynamic Scorecard Statistics
+            document.getElementById("kpiGrossTotal").innerText = `Ksh${grossTotal.toFixed(2)}`;
+            document.getElementById("kpiTicketsCount").innerText = ticketsCount;
+            document.getElementById("kpiAverageTicket").innerText = `Ksh${avgTicketVal.toFixed(2)}`;
+            document.getElementById("kpiCashDrawer").innerText = `Ksh${cashDrawerTotal.toFixed(2)}`;
+            document.getElementById("kpiRefundsTotal").innerText = `Ksh${refundsTotal.toFixed(2)}`;
+            document.getElementById("kpiRefundCount").innerText = refundsCount;
+
+            // Update Chart.js State Substructures
+            rebuildChart(paymentsChartInstance, Object.keys(pAgg), Object.values(pAgg));
+            rebuildChart(cashiersChartInstance, Object.keys(cAgg), Object.values(cAgg));
+            rebuildChart(productsChartInstance, Object.keys(prodAgg), Object.values(prodAgg).map(p => p.qty));
+
+            // Sorted Chronological Hourly Trend Map
+            const hrsSorted = Object.keys(hAgg).sort((a,b) => parseInt(a) - parseInt(b));
+            const hrsSortedVals = hrsSorted.map(h => hAgg[h]);
+            rebuildChart(hourlyChartInstance, hrsSorted, hrsSortedVals);
+
+            // Rebuild main sales ledger table
+            populateSalesLedger(prodAgg);
+        }
+
+        function rebuildChart(chartInstance, labels, data) {
+            chartInstance.data.labels = labels;
+            chartInstance.data.datasets[0].data = data;
+            chartInstance.update('active');
+        }
+
+        // Renders item sales summary directly into layout body
+        function populateSalesLedger(prodAgg) {
+            const tbody = document.getElementById("salesLedgerBody");
+            tbody.innerHTML = "";
+
+            const productsArray = Object.keys(prodAgg);
+            if(productsArray.length === 0) {
+                tbody.innerHTML = `
+                    <tr>
+                        <td colspan="4" class="p-8 text-center text-slate-500 italic">
+                            No sales matching the specified date bounds inside database registry.
+                        </td>
+                    </tr>
+                `;
+                return;
+            }
+
+            productsArray.forEach(prodKey => {
+                const item = prodAgg[prodKey];
+                const tr = document.createElement("tr");
+                tr.className = "hover:bg-slate-850/30 transition-colors";
+                tr.innerHTML = `
+                    <td class="p-4 font-bold text-white">${prodKey}</td>
+                    <td class="p-4 text-xs font-semibold"><span class="px-2.5 py-1 bg-slate-800 rounded-lg text-slate-300 border border-slate-700/60">${item.category}</span></td>
+                    <td class="p-4 font-mono">${item.qty} units</td>
+                    <td class="p-4 font-mono font-bold text-emerald-400 text-right">Ksh${item.total.toFixed(2)}</td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        // =====================================
+        // INTEGRATED 80MM POS THERMAL AUDIT GENERATOR
+        // =====================================
+        function triggerReceiptPrint() {
+            const startVal = document.getElementById("filterStartDate").value;
+            const endVal = document.getElementById("filterEndDate").value;
+
+            if(!startVal || !endVal) return;
+
+            const filterStart = new Date(startVal);
+            const filterEnd = new Date(endVal);
+
+            const filteredTx = databaseState.filter(tx => {
+                const txDate = new Date(tx.timestamp);
+                return txDate >= filterStart && txDate <= filterEnd;
+            });
+
+            let gross = 0;
+            let refunds = 0;
+            const tickets = new Set();
+            const payments = {};
+            const cashiers = {};
+            const products = {};
+
+            filteredTx.forEach(tx => {
+                if(tx.isRefund) {
+                    refunds += tx.amount;
+                } else {
+                    gross += tx.amount;
+                    tickets.add(tx.ticketId);
+                    payments[tx.payMethod] = (payments[tx.payMethod] || 0) + tx.amount;
+                    cashiers[tx.cashier] = (cashiers[tx.cashier] || 0) + tx.amount;
+                    
+                    if(!products[tx.product]) products[tx.product] = { qty: 0, value: 0 };
+                    products[tx.product].qty += tx.qty;
+                    products[tx.product].value += tx.amount;
+                }
+            });
+
+            // Set up HTML components
+            document.getElementById("printMetaTimestamp").innerText = "AUDIT TIMING: " + new Date().toLocaleString();
+            document.getElementById("printStart").innerText = filterStart.toLocaleString();
+            document.getElementById("printEnd").innerText = filterEnd.toLocaleString();
+            
+            document.getElementById("printGrossTotal").innerText = `Ksh${gross.toFixed(2)}`;
+            document.getElementById("printTicketCount").innerText = tickets.size;
+            document.getElementById("printCashDrawer").innerText = `Ksh${(payments['Cash'] || 0).toFixed(2)}`;
+            document.getElementById("printRefunds").innerText = `Ksh${refunds.toFixed(2)}`;
+
+            // Build Payments Section
+            let payHtml = '';
+            Object.keys(payments).forEach(p => {
+                payHtml += `<div style="display: flex; justify-content: space-between;"><span>&bull; ${p}:</span><span>Ksh${payments[p].toFixed(2)}</span></div>`;
+            });
+            document.getElementById("printPaymentContainer").innerHTML = payHtml || '<div>No payment transactions</div>';
+
+            // Build Cashier Section
+            let cashHtml = '';
+            Object.keys(cashiers).forEach(c => {
+                cashHtml += `<div style="display: flex; justify-content: space-between;"><span>&bull; ${c}:</span><span>Ksh${cashiers[c].toFixed(2)}</span></div>`;
+            });
+            document.getElementById("printCashierContainer").innerHTML = cashHtml || '<div>No cashier sessions</div>';
+
+            // Build Products Table
+            let prodHtml = '';
+            Object.keys(products).forEach(p => {
+                prodHtml += `
+                    <tr>
+                        <td style="padding: 3px 0;">${p}</td>
+                        <td style="text-align: center;">${products[p].qty}</td>
+                        <td style="text-align: right;">Ksh${products[p].value.toFixed(2)}</td>
+                    </tr>
+                `;
+            });
+            document.getElementById("printProductsBody").innerHTML = prodHtml || '<tr><td colspan="3" style="text-align:center;">No items logged</td></tr>';
+
+            // Execute browser print routine
+            window.print();
+        }
+
+        // =====================================
+        // DATA LEDGER UPDATE CONTROLLER
+        // =====================================
+        function applyManualDataUpdates() {
+            try {
+                const value = document.getElementById("rawLedgerTextArea").value;
+                const parsed = JSON.parse(value);
+
+                if (!Array.isArray(parsed)) {
+                    throw new Error("Ledger database payload must format as a structured Array.");
+                }
+
+                databaseState = parsed;
+                processAnalyticalCore();
+                triggerToast("System Recompiled Successfully.");
+                switchTab('analytics');
+            } catch (err) {
+                triggerToast(`Compilation Error: ${err.message}`);
+                console.error(err);
+            }
+        }
+
+        // Excel Export Routine
+        function triggerExcelExport() {
+            const table = document.getElementById("salesLedgerTable");
+            const rangeStart = document.getElementById("filterStartDate").value;
+            const wb = XLSX.utils.table_to_book(table, { sheet: "SambaPOS Audit" });
+            XLSX.writeFile(wb, `SambaPOS_GTS_Audit_${rangeStart.split('T')[0]}.xlsx`);
+            triggerToast("Excel export complete.");
+        }
+
+        // UI Tabs Navigator Utility
+        function switchTab(tabId) {
+            document.querySelectorAll(".tab-content").forEach(el => el.classList.add("hidden"));
+            document.getElementById(`view-${tabId}`).classList.remove("hidden");
+
+            document.querySelectorAll(".tab-btn").forEach(btn => {
+                btn.classList.remove("border-blue-500", "text-blue-400");
+                btn.classList.add("border-transparent", "text-slate-400");
+            });
+
+            const activeBtn = document.getElementById(`tab-${tabId}`);
+            activeBtn.classList.remove("border-transparent", "text-slate-400");
+            activeBtn.classList.add("border-blue-500", "text-blue-400");
+        }
+
+        function copySQLCode() {
+            const codeText = document.getElementById("sqlSourceCode").innerText;
+            const tempTextArea = document.createElement("textarea");
+            tempTextArea.value = codeText;
+            document.body.appendChild(tempTextArea);
+            tempTextArea.select();
+            document.execCommand('copy');
+            document.body.removeChild(tempTextArea);
+            triggerToast("SQL Code copied to clipboard!");
+        }
+
+        function triggerToast(msg) {
+            const toast = document.getElementById("toastNotification");
+            toast.innerText = msg;
+            toast.classList.remove("hidden");
+            setTimeout(() => { toast.classList.add("hidden"); }, 3000);
+        }
+    </script>
+</body>
+</html>

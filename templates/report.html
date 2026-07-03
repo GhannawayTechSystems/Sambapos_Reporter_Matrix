@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ company }} - Shift Audit Executive Report</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="icon" type="image/x-icon" href="{{ url_for('static', filename='favicon.ico') }}">
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <style>
+        /* ====================================================
+           CUSTOM PRINT LAYOUT STYLING (FOR EMBEDDED PDF ENGINE)
+           ==================================================== */
+        @media print {
+            body {
+                background: #ffffff !important;
+                color: #000000 !important;
+                font-size: 12px !important;
+            }
+            /* Hide control elements, navigation filters, and action buttons on print */
+            header, 
+            .control-panel, 
+            #work_period_selector,
+            button,
+            .no-print {
+                display: none !important;
+            }
+            /* Reset dark components into readable high-contrast paper backgrounds */
+            main {
+                max-width: 100% !important;
+                padding: 0 !important;
+                margin: 0 !important;
+            }
+            .bg-slate-800, .bg-slate-900, .bg-gradient-to-r {
+                background: #ffffff !important;
+                border: 1px solid #cbd5e1 !important;
+                color: #000000 !important;
+                box-shadow: none !important;
+            }
+            h1, h2, h3, h4, span, td, th {
+                color: #000000 !important;
+            }
+            table {
+                page-break-inside: auto;
+            }
+            tr {
+                page-break-inside: avoid;
+                page-break-after: auto;
+            }
+            /* Force structured page breaks between large charts and metrics */
+            .page-break {
+                page-break-before: always;
+            }
+            .font-mono {
+                font-family: Courier, monospace !important;
+                color: #000000 !important;
+            }
+        }
+    </style>
+</head>
+<body class="bg-slate-900 text-slate-100 min-h-screen antialiased font-sans">
+
+    <header class="bg-slate-800 border-b border-slate-700 sticky top-0 z-50 px-6 py-4 shadow-md no-print">
+        <div class="max-w-7xl mx-auto flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4">
+            <div>
+                <h1 class="text-2xl font-bold tracking-tight text-white flex items-center gap-2">
+                    <i class="fa-solid fa-chart-pie text-indigo-500"></i> {{ company }}
+                </h1>
+                <p class="text-xs text-slate-400 mt-0.5">Generated: <span class="text-slate-300 font-mono">{{ generated_at }}</span></p>
+            </div>
+            
+            <div class="flex flex-wrap items-center gap-3 bg-slate-850 p-2.5 rounded-xl border border-slate-700 control-panel">
+                <div class="flex items-center gap-2">
+                    <label class="text-xs font-semibold uppercase tracking-wider text-slate-400 whitespace-nowrap">Shift:</label>
+                    <select id="work_period_selector" onchange="switchWorkPeriod(this.value)" class="bg-slate-900 text-sm text-slate-100 rounded-md px-3 py-1.5 border border-slate-600 focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer">
+                        <option value="">-- Choose Work Period --</option>
+                        {% for wp in work_periods %}
+                            <option value="{{ wp.Id }}" {% if work_period_context.id|string == wp.Id|string %}selected{% endif %}>
+                                {{ wp.DisplayName }}
+                            </option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="h-6 w-[1px] bg-slate-700 hidden sm:block"></div>
+
+                <div class="flex flex-wrap items-center gap-2">
+                    <div class="flex items-center gap-1.5">
+                        <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">From:</span>
+                        <input type="datetime-local" id="filter_start" class="bg-slate-900 text-xs text-slate-200 border border-slate-600 rounded px-2 py-1 focus:ring-1 focus:ring-indigo-500">
+                    </div>
+                    <div class="flex items-center gap-1.5">
+                        <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">To:</span>
+                        <input type="datetime-local" id="filter_end" class="bg-slate-900 text-xs text-slate-200 border border-slate-600 rounded px-2 py-1 focus:ring-1 focus:ring-indigo-500">
+                    </div>
+                    <button onclick="applyCustomDateTime()" class="bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-1 text-xs font-bold rounded shadow transition cursor-pointer">
+                        Apply
+                    </button>
+                </div>
+
+                <div class="h-6 w-[1px] bg-slate-700 hidden md:block"></div>
+
+                <button onclick="window.print()" class="bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-1.5 text-xs font-bold rounded flex items-center gap-1.5 shadow transition ml-auto xl:ml-0 cursor-pointer">
+                    <i class="fa-solid fa-file-pdf"></i> Export to PDF
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <section class="max-w-7xl mx-auto px-6 mt-6">
+        <div class="bg-gradient-to-r from-indigo-950 to-slate-800 border border-indigo-500/20 rounded-xl p-4 flex flex-wrap justify-between items-center gap-4 shadow-sm">
+            <div class="flex items-center gap-3">
+                <div class="p-2.5 bg-indigo-500/10 rounded-lg text-indigo-400 no-print">
+                    <i class="fa-solid fa-clock-rotate-left text-xl"></i>
+                </div>
+                <div>
+                    <h2 class="text-sm font-semibold text-slate-200">Active Audit Framework Boundaries</h2>
+                    <p class="text-xs text-slate-400 font-mono mt-0.5">{{ work_period_context.start }} &rarr; {{ work_period_context.end }}</p>
+                </div>
+            </div>
+            <div class="bg-slate-900/60 rounded-lg px-4 py-2 border border-slate-700 text-right">
+                <span class="text-xs text-slate-400 block uppercase font-bold tracking-widest">Active Context</span>
+                <span class="text-sm font-bold text-indigo-400 font-sans">{{ work_period_context.display_name }}</span>
+            </div>
+        </div>
+    </section>
+
+    <main class="max-w-7xl mx-auto px-6 py-6 space-y-8">
+        
+        <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+            <div class="bg-slate-800 border border-slate-700 rounded-xl p-5 shadow-sm">
+                <div class="flex justify-between items-start text-emerald-400">
+                    <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Total Revenue</span>
+                    <i class="fa-solid fa-wallet text-lg bg-emerald-500/10 p-2 rounded-lg no-print"></i>
+                </div>
+                <div class="mt-4">
+                    <h3 class="text-2xl font-black font-mono text-white">{{ currency_symbol if currency_symbol else '' }} {{ "{:,.2f}".format(total_sales) if total_sales is number else total_sales }}</h3>
+                    <p class="text-xs text-emerald-400 mt-1"><i class="fa-solid fa-circle-check no-print"></i> Billed transactions</p>
+                </div>
+            </div>
+
+            <div class="bg-slate-800 border border-slate-700 rounded-xl p-5 shadow-sm">
+                <div class="flex justify-between items-start text-blue-400">
+                    <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Tickets Logged</span>
+                    <i class="fa-solid fa-receipt text-lg bg-blue-500/10 p-2 rounded-lg no-print"></i>
+                </div>
+                <div class="mt-4">
+                    <h3 class="text-2xl font-black font-mono text-white">{{ ticket_count }}</h3>
+                    <p class="text-xs text-slate-400 mt-1">Total customer receipts</p>
+                </div>
+            </div>
+
+            <div class="bg-slate-800 border border-slate-700 rounded-xl p-5 shadow-sm">
+                <div class="flex justify-between items-start text-rose-400">
+                    <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Refund Total</span>
+                    <i class="fa-solid fa-arrow-rotate-left text-lg bg-rose-500/10 p-2 rounded-lg no-print"></i>
+                </div>
+                <div class="mt-4">
+                    <h3 class="text-2xl font-black font-mono text-white">{{ currency_symbol if currency_symbol else '' }} {{ "{:,.2f}".format(refund_total) if refund_total is number else refund_total }}</h3>
+                    <p class="text-xs text-rose-400 mt-1">From <span class="font-bold font-mono">{{ refund_count }}</span> incidents</p>
+                </div>
+            </div>
+
+            <div class="bg-slate-800 border border-slate-700 rounded-xl p-5 shadow-sm">
+                <div class="flex justify-between items-start text-amber-400">
+                    <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Average Basket</span>
+                    <i class="fa-solid fa-calculator text-lg bg-amber-500/10 p-2 rounded-lg no-print"></i>
+                </div>
+                <div class="mt-4">
+                    <h3 id="avg_ticket_value" class="text-2xl font-black font-mono text-white">0.00</h3>
+                    <p class="text-xs text-slate-400 mt-1">Mean receipt valuation size</p>
+                </div>
+            </div>
+        </section>
+
+        <section class="bg-slate-800 border border-slate-700 rounded-xl p-6 shadow-sm no-print">
+            <h3 class="text-base font-bold text-white mb-4 flex items-center gap-2">
+                <i class="fa-solid fa-chart-line text-indigo-400"></i> Hourly Revenue Timeline Velocity
+            </h3>
+            <div class="h-64 w-full">
+                <canvas id="hourlySalesChart"></canvas>
+            </div>
+        </section>
+
+        <section class="grid grid-cols-1 lg:grid-cols-2 gap-6 page-break">
+            
+            <div class="bg-slate-800 border border-slate-700 rounded-xl p-5 shadow-sm flex flex-col">
+                <h3 class="text-sm font-bold uppercase tracking-wider text-slate-300 border-b border-slate-700 pb-3 mb-3 flex items-center gap-2">
+                    <i class="fa-solid fa-credit-card text-emerald-400 no-print"></i> Payment Channels Settlement
+                </h3>
+                <table class="w-full text-left text-sm">
+                    <thead>
+                        <tr class="text-slate-400 text-xs uppercase border-b border-slate-700/60 bg-slate-900/40">
+                            <th class="p-3">Payment Method</th>
+                            <th class="p-3 text-right">Settled Amount</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-700/40 font-mono">
+                        {% for pay in payments %}
+                        <tr class="hover:bg-slate-700/30">
+                            <td class="p-3 text-slate-200 font-sans font-medium">{{ pay.Name }}</td>
+                            <td class="p-3 text-right text-emerald-400 font-bold">{{ currency_symbol if currency_symbol else '' }} {{ "{:,.2f}".format(pay.Amount) }}</td>
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="2" class="p-6 text-center text-slate-500 font-sans italic">No payments logged</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="bg-slate-800 border border-slate-700 rounded-xl p-5 shadow-sm flex flex-col">
+                <h3 class="text-sm font-bold uppercase tracking-wider text-slate-300 border-b border-slate-700 pb-3 mb-3 flex items-center gap-2">
+                    <i class="fa-solid fa-users text-blue-400 no-print"></i> Cashier Revenue Audits
+                </h3>
+                <table class="w-full text-left text-sm">
+                    <thead>
+                        <tr class="text-slate-400 text-xs uppercase border-b border-slate-700/60 bg-slate-900/40">
+                            <th class="p-3">Cashier User Name</th>
+                            <th class="p-3 text-right">Total Revenue Billed</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-700/40 font-mono">
+                        {% for user in users %}
+                        <tr class="hover:bg-slate-700/30">
+                            <td class="p-3 text-slate-200 font-sans font-medium">{{ user.Cashier }}</td>
+                            <td class="p-3 text-right text-blue-400 font-bold">{{ currency_symbol if currency_symbol else '' }} {{ "{:,.2f}".format(user.TotalSales) }}</td>
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="2" class="p-6 text-center text-slate-500 font-sans italic">No user records logging sales</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            {% if ticket_types %}
+            <div class="bg-slate-800 border border-slate-700 rounded-xl p-5 shadow-sm flex flex-col lg:col-span-2 page-break">
+                <h3 class="text-sm font-bold uppercase tracking-wider text-slate-300 border-b border-slate-700 pb-3 mb-3 flex items-center gap-2">
+                    <i class="fa-solid fa-tags text-purple-400 no-print"></i> Ticket Type Distributions
+                </h3>
+                <table class="w-full text-left text-sm">
+                    <thead>
+                        <tr class="text-slate-400 text-xs uppercase border-b border-slate-700/60 bg-slate-900/40">
+                            <th class="p-3">Ticket Type Name</th>
+                            <th class="p-3 text-center">Ticket Count Volume</th>
+                            <th class="p-3 text-right">Total Billed Volume</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-700/40 font-mono">
+                        {% for t_type in ticket_types %}
+                        <tr class="hover:bg-slate-700/30">
+                            <td class="p-3 text-slate-200 font-sans font-medium">{{ t_type.TicketTypeName }}</td>
+                            <td class="p-3 text-center text-slate-300 font-bold">{{ t_type.TicketCount }}</td>
+                            <td class="p-3 text-right text-purple-400 font-bold">{{ currency_symbol if currency_symbol else '' }} {{ "{:,.2f}".format(t_type.TotalSales) }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% endif %}
+
+            <div class="bg-slate-800 border border-slate-700 rounded-xl p-5 shadow-sm flex flex-col lg:col-span-2 page-break">
+                <h3 class="text-sm font-bold uppercase tracking-wider text-slate-300 border-b border-slate-700 pb-3 mb-3 flex items-center gap-2">
+                    <i class="fa-solid fa-cubes text-amber-400 no-print"></i> Top Product Velocity Mix
+                </h3>
+                <table class="w-full text-left text-sm">
+                    <thead>
+                        <tr class="text-slate-400 text-xs uppercase border-b border-slate-700/60 bg-slate-900/40">
+                            <th class="p-3">Product Menu Item</th>
+                            <th class="p-3 text-center">Qty Dispatched</th>
+                            <th class="p-3 text-right">Gross Valuation</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-700/40 font-mono">
+                        {% for prod in products %}
+                        <tr class="hover:bg-slate-700/30">
+                            <td class="p-3 text-slate-200 font-sans font-medium">{{ prod.Product }}</td>
+                            <td class="p-3 text-center text-amber-400 font-bold">{{ prod.Qty }}</td>
+                            <td class="p-3 text-right text-slate-100 font-bold">{{ currency_symbol if currency_symbol else '' }} {{ "{:,.2f}".format(prod.Total) }}</td>
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="3" class="p-6 text-center text-slate-500 font-sans italic">No products sold</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+        </section>
+    </main>
+
+    <script>
+        // 1. Dropdown Navigation Handler
+        function switchWorkPeriod(workPeriodId) {
+            if (workPeriodId) {
+                window.location.href = window.location.origin + window.location.pathname + "?work_period_id=" + workPeriodId;
+            }
+        }
+
+        // 2. Custom Datetime String Filtering Form Submit
+        function applyCustomDateTime() {
+            const startVal = document.getElementById("filter_start").value;
+            const endVal = document.getElementById("filter_end").value;
+            
+            if (!startVal || !endVal) {
+                alert("Please declare both start and end boundary inputs first.");
+                return;
+            }
+            
+            // Format timestamps into clear parameters for Python parsing backend
+            // Will map to: /?start_date=2026-07-02T05:00&end_date=2026-07-03T15:00
+            window.location.href = window.location.origin + window.location.pathname + 
+                "?start_date=" + encodeURIComponent(startVal) + "&end_date=" + encodeURIComponent(endVal);
+        }
+
+        // 3. Pre-populate filter parameters from current layout context
+        document.addEventListener("DOMContentLoaded", function() {
+            const currencySymbol = "{{ currency_symbol if currency_symbol else '' }}";
+            
+            // Auto-fill inputs using values received from server context bounds
+            const rawCtxStart = "{{ work_period_context.start }}";
+            const rawCtxEnd = "{{ work_period_context.end }}";
+            
+            if (rawCtxStart && rawCtxStart.includes(" ")) {
+                document.getElementById("filter_start").value = rawCtxStart.replace(" ", "T").substring(0,16);
+            }
+            if (rawCtxEnd && rawCtxEnd.includes(" ")) {
+                document.getElementById("filter_end").value = rawCtxEnd.replace(" ", "T").substring(0,16);
+            }
+
+            // Calculation of mean basket spend size
+            const rawSales = "{{ total_sales }}";
+            const salesValue = parseFloat(rawSales.replace(/[^0-9.-]+/g, "")) || 0;
+            const ticketCount = parseInt("{{ ticket_count }}") || 0;
+            const avgField = document.getElementById("avg_ticket_value");
+            
+            if(ticketCount > 0) {
+                const avg = salesValue / ticketCount;
+                avgField.innerText = currencySymbol + " " + avg.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+            } else {
+                avgField.innerText = currencySymbol + " 0.00";
+            }
+            
+            // Render Chart lines (Hides cleanly on physical print engines via CSS no-print)
+            const hourlyDataRaw = {{ hourly | tojson if hourly else '[]' }};
+            const processedLabels = [];
+            const processedValues = [];
+            
+            for(let h = 0; h < 24; h++) {
+                processedLabels.push(String(h).padStart(2, '0') + ":00");
+                const matchedHour = hourlyDataRaw.find(item => parseInt(item.Hour) === h);
+                processedValues.push(matchedHour ? matchedHour.Total : 0);
+            }
+
+            const ctx = document.getElementById('hourlySalesChart').getContext('2d');
+            new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: processedLabels,
+                    datasets: [{
+                        label: 'Gross Billed Volume',
+                        data: processedValues,
+                        borderColor: '#6366f1',
+                        backgroundColor: 'rgba(99, 102, 241, 0.05)',
+                        borderWidth: 2,
+                        fill: true,
+                        tension: 0.2
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        x: { grid: { color: 'rgba(51, 65, 85, 0.2)' }, ticks: { color: '#94a3b8' } },
+                        y: { grid: { color: 'rgba(51, 65, 85, 0.2)' }, ticks: { color: '#94a3b8' } }
+                    }
+                }
+            });
+        });
+    </script>
+</body>
+</html>
