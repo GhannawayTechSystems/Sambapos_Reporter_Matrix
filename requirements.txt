@@ -1,0 +1,6 @@
+pyodbc
+jinja2
+reportlab
+flask
+pandas
+openpyxl
