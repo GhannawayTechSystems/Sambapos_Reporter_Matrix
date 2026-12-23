@@ -1,0 +1,45 @@
+{
+  "database": {
+    "driver": "ODBC Driver 17 for SQL Server",
+    "server": "SERVER_NAME\\INSTANCE",
+    "database": "SAMBADATABASE",
+    "username": "report_user",
+    "password": "replace-with-a-database-password",
+    "trusted_connection": false
+  },
+  "report": {
+    "company_name": "Your Company",
+    "currency": "KES",
+    "output_folder": "reports",
+    "template_folder": "templates",
+    "logo": "static/logo.png",
+    "timezone": "Africa/Nairobi"
+  },
+  "email": {
+    "enabled": false,
+    "smtp_server": "smtp.example.com",
+    "smtp_port": 587,
+    "use_tls": true,
+    "sender_name": "SambaPOS Reports",
+    "sender_email": "reports@example.com",
+    "sender_password": "replace-with-an-app-password",
+    "recipients": [
+      "manager@example.com"
+    ]
+  },
+  "dashboard": {
+    "enabled": true,
+    "host": "0.0.0.0",
+    "port": 5000
+  },
+  "schedule": {
+    "daily_report_time": "23:59",
+    "auto_send_email": true,
+    "auto_generate_pdf": true,
+    "auto_generate_html": true
+  },
+  "logging": {
+    "level": "INFO",
+    "log_file": "logs/report.log"
+  }
+}
